@@ -1,0 +1,38 @@
+rules_version = '2';
+
+// Правила безпеки Cloud Firestore для ЛР6.
+// Користувач має доступ ЛИШЕ до власного документа users/{uid}.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Чи виконано вхід і чи збігається uid із ID документа
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    // Перевірка структури та типів полів профілю
+    function isValidProfile(data) {
+      return data.keys().hasOnly(['email', 'name', 'age', 'city', 'createdAt', 'updatedAt'])
+        && data.email == request.auth.token.email
+        && data.name is string && data.name.size() <= 60
+        && data.city is string && data.city.size() <= 60
+        && (data.age == null || (data.age is int && data.age >= 1 && data.age <= 120))
+        && data.updatedAt == request.time;
+    }
+
+    match /users/{userId} {
+      allow read, delete: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && isValidProfile(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidProfile(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+    }
+
+    // Будь-які інші колекції закриті
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
